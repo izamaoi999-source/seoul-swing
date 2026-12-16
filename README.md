@@ -5,10 +5,21 @@
 ## 실행 방법
 
 ```bash
-npm install     # 의존성 설치 (최초 1회)
-npm run dev     # 개발 서버 → http://localhost:5173
-npm run build   # 배포용 빌드 (dist/)
+npm install              # 의존성 설치 (최초 1회)
+npm run dev              # 개발 서버 → http://localhost:5173
+npm run build            # 배포용 빌드 (dist/)
+npm run preview          # 빌드본 로컬 미리보기 → http://localhost:4173
 ```
+
+## 외부 공개 (터널)
+
+```bash
+npm run build && npm run preview -- --port 4173 --strictPort &
+ssh -R 80:localhost:4173 serveo.net   # 무료 터널, URL이 로그에 표시됨
+```
+
+> 참고: cloudflared 퀵터널은 DNS 미생성 버그로 unusable, bore.pub은 DNS 차단됨.
+> localhost.run은 SSH 키가 필요해 실패 → serveo.net으로 공개 중.
 
 ## 조작법
 
