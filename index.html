@@ -158,6 +158,15 @@
         right: max(64px, calc(env(safe-area-inset-right) + 64px));
         width: 44px; height: 44px; border-radius: 12px; font-size: 18px;
       }
+      #btn-demo {
+        top: max(12px, env(safe-area-inset-top));
+        right: max(116px, calc(env(safe-area-inset-right) + 116px));
+        width: 44px; height: 44px; border-radius: 12px; font-size: 17px;
+      }
+      #btn-demo.active {
+        background: rgba(255, 120, 90, 0.6);
+        border-color: rgba(255, 255, 255, 0.65);
+      }
 
       /* 모바일에서는 설명 패널 축소 */
       body.touch #info {
@@ -185,14 +194,15 @@
         <b>좌클릭 홀드</b> : 거미줄 쏘기 (빌딩을 조준!)<br />
         <b>WASD</b> : 이동 / 공중 제어<br />
         <b>Space</b> : 점프 &nbsp;·&nbsp; <b>휠</b> : 줄 길이 조절<br />
-        <b>R</b> : 리셋 &nbsp;·&nbsp; <b>ESC</b> : 일시정지
+        <b>R</b> : 리셋 &nbsp;·&nbsp; <b>ESC</b> : 일시정지<br />
+        <b>T</b> : 🎥 자동 데모 투어 (관람 모드)
       </div>
       <div id="info-touch">
         <b>오른쪽 드래그</b> : 시점 이동<br />
         <b>줄 버튼</b> : 홀드 = 거미줄 쏘기<br />
         <b>왼쪽 터치</b> : 조이스틱 이동<br />
         <b>줄 +/−</b> : 줄 길이 &nbsp;·&nbsp; <b>⟳</b> : 리셋<br />
-        <b>⏸</b> : 일시정지
+        <b>⏸</b> : 일시정지 &nbsp;·&nbsp; <b>🎥</b> : 자동 데모 투어
       </div>
     </div>
 
@@ -208,6 +218,7 @@
       <div id="joy-base"><div id="joy-knob"></div></div>
       <button id="btn-pause" class="tbtn">⏸</button>
       <button id="btn-reset" class="tbtn">⟳</button>
+      <button id="btn-demo" class="tbtn" title="자동 데모 투어">🎥</button>
       <button id="btn-rope-down" class="tbtn">줄 −</button>
       <button id="btn-rope-up" class="tbtn">줄 +</button>
       <button id="btn-jump" class="tbtn">점프</button>

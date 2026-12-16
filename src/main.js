@@ -143,12 +143,89 @@ if (input.touchMode) {
 web.onMiss = () => toast('거미줄이 빌딩을 못 맞혔어요! 조준선을 맞춰보세요');
 
 function resetPlayer() {
+  if (demoMode) setDemo(false);
   state.pos.copy(city.spawn);
   state.vel.set(0, 0, 0);
   state.yaw = city.spawnYaw;
   state.pitch = -0.08;
   web.release();
   toast('리셋 완료!');
+}
+
+// ---------- 자동 데모 (투어 플라이) ----------
+// 플레이 안 하고 도시를 돌아다니고 싶을 때: waypoint 루트를 따라
+// 자동으로 비행 (고스트 모드 — 충돌/중력 무시, 조종 입력 무시)
+// 경유지는 실제 좌표 기반: 시청 → 남산타워 → 회현 → 한강 수면 → 도심 순환
+const DEMO_SPEED = 28; // m/s (~100 km/h)
+const DEMO_ROUTE = [
+  [-1475, 95, -3703],  // 시청 광장
+  [-601, 135, -2068],  // 남산 + N서울타워
+  [-900, 85, -800],    // 회현/충무로
+  [-1500, 60, 1200],   // 한강 서안 (여의도 근처)
+  [-383, 45, 2171],    // 한강 수면 초저공 — OSM 하천 중심선 점
+  [356, 50, 1706],     // 한강 중단
+  [1502, 65, 631],     // 한강 동단 (잠실 방면)
+  [2470, 80, -552],    // 한강 북동 여유
+  [1200, 140, -1200],  // 도심 (종로 일대) — 고층 회피용 상승
+];
+let demoMode = false;
+let demoIdx = 0;
+
+function setDemo(on) {
+  if (demoMode === on) return;
+  demoMode = on;
+  const btn = document.getElementById('btn-demo');
+  if (btn) btn.classList.toggle('active', on);
+  if (on) {
+    web.release();
+    state.vel.set(0, 0, 0);
+    // 현재 위치에서 가장 가까운 경유점으로 시작
+    let bestD = Infinity;
+    for (let i = 0; i < DEMO_ROUTE.length; i++) {
+      const d = Math.hypot(
+        DEMO_ROUTE[i][0] - state.pos.x,
+        DEMO_ROUTE[i][2] - state.pos.z
+      );
+      if (d < bestD) { bestD = d; demoIdx = i; }
+    }
+    toast('🎥 자동 데모 — 🎥 버튼(또는 T)으로 해제');
+  } else {
+    toast('데모 종료 — 자유 플레이!');
+  }
+}
+
+const _demoTarget = new THREE.Vector3();
+const _demoDir = new THREE.Vector3();
+
+function updateDemo(dt) {
+  const wp = DEMO_ROUTE[demoIdx];
+  _demoTarget.set(wp[0], wp[1], wp[2]);
+  _demoDir.copy(_demoTarget).sub(state.pos);
+  if (_demoDir.length() < 170) {
+    // 경유점 도달 → 다음으로 (루프)
+    demoIdx = (demoIdx + 1) % DEMO_ROUTE.length;
+    _demoTarget.set(DEMO_ROUTE[demoIdx][0], DEMO_ROUTE[demoIdx][1], DEMO_ROUTE[demoIdx][2]);
+    _demoDir.copy(_demoTarget).sub(state.pos);
+  }
+  _demoDir.normalize().multiplyScalar(DEMO_SPEED);
+  state.vel.x = dampTo(state.vel.x, _demoDir.x, 40, dt);
+  state.vel.y = dampTo(state.vel.y, _demoDir.y, 40, dt);
+  state.vel.z = dampTo(state.vel.z, _demoDir.z, 40, dt);
+  state.pos.addScaledVector(state.vel, dt);
+  state.pos.y = clamp(state.pos.y, 8, 600);
+  state.onGround = false;
+  state.attached = false;
+
+  // 이동 방향으로 고개 돌리기 + 약간 아래를 보는 시점
+  const hs = Math.hypot(state.vel.x, state.vel.z);
+  if (hs > 3) {
+    const ty = Math.atan2(state.vel.x, state.vel.z);
+    let diff = ty - state.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    state.yaw += diff * Math.min(1, dt * 2.5);
+  }
+  state.pitch += (-0.12 - state.pitch) * Math.min(1, dt * 2);
 }
 
 // ---------- 임시 벡터 (매 프레임 alloc 방지) ----------
@@ -258,55 +335,62 @@ renderer.setAnimationLoop(() => {
   const time = clock.elapsedTime;
 
   if (input.locked) {
-    // --- 거미줄 입력 ---
-    if (input.webPressed) web.tryAttach();
-    if (input.webReleased) web.release();
-    if (input.wheelDelta) web.adjustLength(input.wheelDelta * 5);
+    if (input.demoPressed) setDemo(!demoMode);
     if (input.resetPressed) resetPlayer();
 
-    state.attached = !!web.anchor;
-    state.anchor = web.anchor;
-
-    // --- 이동 (카메라 기준 방향; 키보드 + 터치 조이스틱 통합) ---
-    _f.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
-    _r.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-    const mv = input.getMove(); // x: 오른쪽+, y: 앞+
-    let mx = _f.x * mv.y + _r.x * mv.x;
-    let mz = _f.z * mv.y + _r.z * mv.x;
-    const ml = Math.hypot(mx, mz);
-    if (ml > 0) { mx /= ml; mz /= ml; }
-
-    if (state.onGround && !state.attached) {
-      // 지면 달리기
-      state.vel.x = dampTo(state.vel.x, mx * PLAYER.runSpeed, PLAYER.runAccel, dt);
-      state.vel.z = dampTo(state.vel.z, mz * PLAYER.runSpeed, PLAYER.runAccel, dt);
-      if (ml === 0) {
-        const f = Math.max(0, 1 - 9 * dt);
-        state.vel.x *= f;
-        state.vel.z *= f;
-      }
-      if (input.isDown('Space')) {
-        state.vel.y = PLAYER.jumpSpeed;
-        state.onGround = false;
-      }
+    if (demoMode) {
+      // --- 자동 데모: 투어 루트 비행 (조종 입력 무시) ---
+      updateDemo(dt);
     } else {
-      // 공중 제어 (약하게)
-      if (ml > 0) {
-        state.vel.x += mx * PLAYER.airAccel * dt;
-        state.vel.z += mz * PLAYER.airAccel * dt;
+      // --- 거미줄 입력 ---
+      if (input.webPressed) web.tryAttach();
+      if (input.webReleased) web.release();
+      if (input.wheelDelta) web.adjustLength(input.wheelDelta * 5);
+
+      state.attached = !!web.anchor;
+      state.anchor = web.anchor;
+
+      // --- 이동 (카메라 기준 방향; 키보드 + 터치 조이스틱 통합) ---
+      _f.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+      _r.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      const mv = input.getMove(); // x: 오른쪽+, y: 앞+
+      let mx = _f.x * mv.y + _r.x * mv.x;
+      let mz = _f.z * mv.y + _r.z * mv.x;
+      const ml = Math.hypot(mx, mz);
+      if (ml > 0) { mx /= ml; mz /= ml; }
+
+      if (state.onGround && !state.attached) {
+        // 지면 달리기
+        state.vel.x = dampTo(state.vel.x, mx * PLAYER.runSpeed, PLAYER.runAccel, dt);
+        state.vel.z = dampTo(state.vel.z, mz * PLAYER.runSpeed, PLAYER.runAccel, dt);
+        if (ml === 0) {
+          const f = Math.max(0, 1 - 9 * dt);
+          state.vel.x *= f;
+          state.vel.z *= f;
+        }
+        if (input.isDown('Space')) {
+          state.vel.y = PLAYER.jumpSpeed;
+          state.onGround = false;
+        }
+      } else {
+        // 공중 제어 (약하게)
+        if (ml > 0) {
+          state.vel.x += mx * PLAYER.airAccel * dt;
+          state.vel.z += mz * PLAYER.airAccel * dt;
+        }
       }
+
+      // --- 중력 + integrate ---
+      state.vel.y -= PLAYER.gravity * dt;
+      if (state.vel.y < -60) state.vel.y = -60;
+      state.pos.addScaledVector(state.vel, dt);
+
+      // --- 거미줄 제약 ---
+      web.applySwing(dt);
+
+      // --- 충돌 ---
+      state.onGround = resolveCollisions();
     }
-
-    // --- 중력 + integrate ---
-    state.vel.y -= PLAYER.gravity * dt;
-    if (state.vel.y < -60) state.vel.y = -60;
-    state.pos.addScaledVector(state.vel, dt);
-
-    // --- 거미줄 제약 ---
-    web.applySwing(dt);
-
-    // --- 충돌 ---
-    state.onGround = resolveCollisions();
   }
 
   // --- 카메라 (마우스 시점) ---

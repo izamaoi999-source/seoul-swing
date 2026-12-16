@@ -28,6 +28,7 @@ export class Input {
     this.webReleased = false;  // 이번 프레임에 뗌
     this.wheelDelta = 0;
     this.resetPressed = false;
+    this.demoPressed = false;  // 자동 데모 토글 (T / 🎥 버튼)
 
     this.locked = false;
     this.onLockChange = null;  // (locked: boolean) => void
@@ -40,6 +41,7 @@ export class Input {
       this.keys[e.code] = true;
       if (e.code === 'Space') e.preventDefault();
       if (e.code === 'KeyR') this.resetPressed = true;
+      if (e.code === 'KeyT') this.demoPressed = true;
     });
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
@@ -128,6 +130,7 @@ export class Input {
     this.webReleased = false;
     this.wheelDelta = 0;
     this.resetPressed = false;
+    this.demoPressed = false;
     this.mouse.dx = 0;
     this.mouse.dy = 0;
   }
@@ -290,5 +293,8 @@ export class Input {
       e.preventDefault();
       this.pauseTouch();
     }, { passive: false });
+
+    // 자동 데모 토글
+    hold($('btn-demo'), () => { this.demoPressed = true; });
   }
 }
