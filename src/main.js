@@ -1,126 +1,354 @@
-import Phaser from 'phaser';
+import * as THREE from 'three';
+import { Input } from './input.js';
+import { createCity } from './city.js';
+import { createPlayerMesh, updateCharacterVisual, PLAYER } from './player.js';
+import { WebController } from './web.js';
 
 // ============================================
-// 내 첫 웹 게임 — Phaser 4 스타터
-// 방향키 / WASD로 초록 사각형을 움직여서
-// Gold 코인 5개를 모두 모으세요!
+// 서울 웹 스윙 — 메인
+// Three.js 씬 / 황혼 하늘 / 도시 / 플레이어 물리 /
+// 3인칭 카메라 / 충돌해결 / HUD
 // ============================================
 
-const WIDTH = 800;
-const HEIGHT = 600;
-const TOTAL_COINS = 5;
+const clamp = THREE.MathUtils.clamp;
 
-class MainScene extends Phaser.Scene {
-  constructor() {
-    super('main');
-  }
+// ---------- 렌더러 ----------
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+app.appendChild(renderer.domElement);
 
-  create() {
-    this.cameras.main.setBackgroundColor('#16213e');
-    this.physics.world.setBounds(0, 0, WIDTH, HEIGHT);
+// ---------- 씬 / 카메라 ----------
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x63486a, 240, 1400);
 
-    // --- 플레이어 (초록 사각형) ---
-    this.player = this.add.rectangle(WIDTH / 2, HEIGHT - 80, 40, 40, 0x00ff88);
-    this.physics.add.existing(this.player);
-    this.player.body.setCollideWorldBounds(true);
+const camera = new THREE.PerspectiveCamera(
+  70,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  4500
+);
 
-    // --- 코인 (금색 원) ---
-    this.score = 0;
-    this.coins = this.physics.add.group();
-    for (let i = 0; i < TOTAL_COINS; i++) {
-      this.spawnCoin();
+// ---------- 황혼 하늘 (정점 색 그라디언트돔) ----------
+function makeSkyDome() {
+  const R = 2200;
+  const geo = new THREE.SphereGeometry(R, 32, 24);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+
+  const top = new THREE.Color(0x101030);   // 꼭대기: 깊은 밤하늘
+  const mid = new THREE.Color(0x5a3a6e);   // 중간: 보라
+  const low = new THREE.Color(0xc25a6e);   // 아래: 장밋빛
+  const horizon = new THREE.Color(0xff9a5a); // 지평선: 주황
+  const c = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / R; // -1..1
+    if (t >= 0.3) {
+      c.copy(mid).lerp(top, (t - 0.3) / 0.7);
+    } else if (t >= 0) {
+      c.copy(low).lerp(mid, t / 0.3);
+    } else if (t >= -0.3) {
+      c.copy(horizon).lerp(low, (t + 0.3) / 0.3);
+    } else {
+      c.copy(horizon);
     }
-
-    // --- 점수판 ---
-    this.scoreText = this.add
-      .text(16, 16, `코인: 0 / ${TOTAL_COINS}`, {
-        fontSize: '24px',
-        fontFamily: 'sans-serif',
-        color: '#ffffff',
-      })
-      .setDepth(10);
-
-    // --- 조작 안내 ---
-    this.add
-      .text(WIDTH / 2, HEIGHT - 20, '방향키 또는 WASD로 이동! 코인을 모두 모으세요', {
-        fontSize: '16px',
-        color: '#8899aa',
-      })
-      .setOrigin(0.5);
-
-    // --- 충돌: 플레이어 vs 코인 ---
-    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
-
-    // --- 입력 ---
-    this.cursors = this.input.keyboard.createCursorKeys();
-    this.wasd = this.input.keyboard.addKeys('W,A,S,D');
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
   }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  spawnCoin() {
-    const x = Phaser.Math.Between(50, WIDTH - 50);
-    const y = Phaser.Math.Between(50, HEIGHT - 150);
-    const coin = this.add.circle(x, y, 12, 0xffd700);
-    // 코인이 천천히 반짝이게 애니메이션
-    this.tweens.add({
-      targets: coin,
-      scale: 1.25,
-      duration: 600,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.inOut',
-    });
-    this.coins.add(coin);
-  }
-
-  collectCoin(player, coin) {
-    coin.destroy();
-    this.score++;
-    this.scoreText.setText(`코인: ${this.score} / ${TOTAL_COINS}`);
-
-    if (this.score >= TOTAL_COINS) {
-      this.add
-        .text(WIDTH / 2, HEIGHT / 2, '🎉 모두 모았어요!\nF5를 눌러 다시 시작', {
-          fontSize: '40px',
-          align: 'center',
-          color: '#ffd700',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5)
-        .setDepth(20);
-    }
-  }
-
-  update() {
-    const speed = 260;
-    this.player.body.setVelocity(0);
-
-    if (this.cursors.left.isDown || this.wasd.A.isDown) {
-      this.player.body.setVelocityX(-speed);
-    } else if (this.cursors.right.isDown || this.wasd.D.isDown) {
-      this.player.body.setVelocityX(speed);
-    }
-
-    if (this.cursors.up.isDown || this.wasd.W.isDown) {
-      this.player.body.setVelocityY(-speed);
-    } else if (this.cursors.down.isDown || this.wasd.S.isDown) {
-      this.player.body.setVelocityY(speed);
-    }
-  }
+  return new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    })
+  );
 }
+scene.add(makeSkyDome());
 
-const config = {
-  type: Phaser.AUTO,
-  width: WIDTH,
-  height: HEIGHT,
-  parent: 'game-container',
-  backgroundColor: '#16213e',
-  physics: {
-    default: 'arcade',
-    arcade: {
-      debug: false, // 충돌 박스 보려면 true
-    },
-  },
-  scene: [MainScene],
+// ---------- 조명 (해질녘) ----------
+scene.add(new THREE.HemisphereLight(0x9a8ab5, 0x3a3a45, 0.8));
+
+const sun = new THREE.DirectionalLight(0xffa468, 1.8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {
+  left: -350, right: 350, top: 350, bottom: -350, near: 50, far: 1500,
+});
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(sun.target);
+const SUN_OFFSET = new THREE.Vector3(-520, 300, -170); // 서쪽 낮은 태양
+
+// ---------- 도시 / 플레이어 ----------
+const city = createCity(scene);
+const playerMesh = createPlayerMesh(scene);
+
+const state = {
+  pos: city.spawn.clone(),
+  vel: new THREE.Vector3(),
+  yaw: -Math.PI * 0.75, // 처음엔 남산 방향을 바라봄
+  pitch: -0.08,
+  onGround: true,
+  attached: false,
+  anchor: null,
 };
 
-new Phaser.Game(config);
+const input = new Input(renderer.domElement);
+const web = new WebController(scene, camera, city, state);
+
+// ---------- HUD ----------
+const overlay = document.getElementById('overlay');
+const speedEl = document.getElementById('speed');
+const crosshairEl = document.getElementById('crosshair');
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.style.opacity = '0';
+  }, 1700);
+}
+
+input.onLockChange = (locked) => {
+  overlay.classList.toggle('hidden', locked);
+  if (!locked) web.release();
+};
+overlay.addEventListener('click', () => input.requestLock());
+web.onMiss = () => toast('거미줄이 빌딩을 못 맞혔어요! 조준선을 맞춰보세요');
+
+function resetPlayer() {
+  state.pos.copy(city.spawn);
+  state.vel.set(0, 0, 0);
+  state.yaw = -Math.PI * 0.75;
+  state.pitch = -0.08;
+  web.release();
+  toast('리셋 완료!');
+}
+
+// ---------- 임시 벡터 (매 프레임 alloc 방지) ----------
+const _f = new THREE.Vector3();
+const _r = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _h = new THREE.Vector3();
+const _l = new THREE.Vector3();
+const _bn = new THREE.Vector3();
+const _aim = new THREE.Vector3();
+const _boom = new THREE.Raycaster();
+
+/** 가속도 제한 선형 보간 */
+function dampTo(v, target, accel, dt) {
+  return v + clamp(target - v, -accel * dt, accel * dt);
+}
+
+// ---------- 충돌 해결 (구 vs AABB + ground) ----------
+function resolveCollisions() {
+  const r = PLAYER.radius;
+  const center = _c.copy(state.pos);
+  center.y += PLAYER.centerOffset;
+  let grounded = false;
+
+  for (const b of city.colliders) {
+    // 빠른 rejecting
+    if (center.x < b.min.x - r || center.x > b.max.x + r) continue;
+    if (center.y < b.min.y - r || center.y > b.max.y + r) continue;
+    if (center.z < b.min.z - r || center.z > b.max.z + r) continue;
+
+    // AABB 위 가장 가까운 점
+    const cx = clamp(center.x, b.min.x, b.max.x);
+    const cy = clamp(center.y, b.min.y, b.max.y);
+    const cz = clamp(center.z, b.min.z, b.max.z);
+    const dx = center.x - cx;
+    const dy = center.y - cy;
+    const dz = center.z - cz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= r * r) continue;
+
+    if (d2 > 1e-9) {
+      // 겹침: 침입 깊이만큼 밀어내고, 표면으로 향하는 속도 제거
+      const d = Math.sqrt(d2);
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      const push = r - d;
+      center.x += nx * push;
+      center.y += ny * push;
+      center.z += nz * push;
+      const vn = state.vel.x * nx + state.vel.y * ny + state.vel.z * nz;
+      if (vn < 0) {
+        state.vel.x -= nx * vn;
+        state.vel.y -= ny * vn;
+        state.vel.z -= nz * vn;
+      }
+      if (ny > 0.55) grounded = true; // 위로 밀어냄 → 서 있는 것
+    } else {
+      // 구 중심이 AABB 내부: 최소 관통축으로 탈출
+      const ex = Math.min(center.x - b.min.x, b.max.x - center.x);
+      const ey = Math.min(center.y - b.min.y, b.max.y - center.y);
+      const ez = Math.min(center.z - b.min.z, b.max.z - center.z);
+      if (ey <= ex && ey <= ez) {
+        if (center.y > (b.min.y + b.max.y) / 2) {
+          center.y = b.max.y + r;
+          grounded = true;
+        } else {
+          center.y = b.min.y - r;
+        }
+        state.vel.y = 0;
+      } else if (ex <= ez) {
+        center.x =
+          center.x > (b.min.x + b.max.x) / 2 ? b.max.x + r : b.min.x - r;
+        state.vel.x = 0;
+      } else {
+        center.z =
+          center.z > (b.min.z + b.max.z) / 2 ? b.max.z + r : b.min.z - r;
+        state.vel.z = 0;
+      }
+    }
+  }
+
+  state.pos.set(center.x, center.y - PLAYER.centerOffset, center.z);
+
+  // ground
+  if (state.pos.y < 0) {
+    state.pos.y = 0;
+    if (state.vel.y < 0) state.vel.y = 0;
+    grounded = true;
+  }
+  // 세계 경계
+  const B = 1520;
+  if (state.pos.x > B) { state.pos.x = B; state.vel.x = Math.min(0, state.vel.x); }
+  if (state.pos.x < -B) { state.pos.x = -B; state.vel.x = Math.max(0, state.vel.x); }
+  if (state.pos.z > B) { state.pos.z = B; state.vel.z = Math.min(0, state.vel.z); }
+  if (state.pos.z < -B) { state.pos.z = -B; state.vel.z = Math.max(0, state.vel.z); }
+  if (state.pos.y > 620) {
+    state.pos.y = 620;
+    if (state.vel.y > 0) state.vel.y = 0;
+  }
+
+  return grounded;
+}
+
+// ---------- 메인 루프 ----------
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const time = clock.elapsedTime;
+
+  if (input.locked) {
+    // --- 거미줄 입력 ---
+    if (input.webPressed) web.tryAttach();
+    if (input.webReleased) web.release();
+    if (input.wheelDelta) web.adjustLength(input.wheelDelta * 5);
+    if (input.resetPressed) resetPlayer();
+
+    state.attached = !!web.anchor;
+    state.anchor = web.anchor;
+
+    // --- 이동 (카메라 기준 방향) ---
+    _f.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+    _r.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    let mx = 0, mz = 0;
+    if (input.isDown('KeyW')) { mx += _f.x; mz += _f.z; }
+    if (input.isDown('KeyS')) { mx -= _f.x; mz -= _f.z; }
+    if (input.isDown('KeyD')) { mx += _r.x; mz += _r.z; }
+    if (input.isDown('KeyA')) { mx -= _r.x; mz -= _r.z; }
+    const ml = Math.hypot(mx, mz);
+    if (ml > 0) { mx /= ml; mz /= ml; }
+
+    if (state.onGround && !state.attached) {
+      // 지면 달리기
+      state.vel.x = dampTo(state.vel.x, mx * PLAYER.runSpeed, PLAYER.runAccel, dt);
+      state.vel.z = dampTo(state.vel.z, mz * PLAYER.runSpeed, PLAYER.runAccel, dt);
+      if (ml === 0) {
+        const f = Math.max(0, 1 - 9 * dt);
+        state.vel.x *= f;
+        state.vel.z *= f;
+      }
+      if (input.isDown('Space')) {
+        state.vel.y = PLAYER.jumpSpeed;
+        state.onGround = false;
+      }
+    } else {
+      // 공중 제어 (약하게)
+      if (ml > 0) {
+        state.vel.x += mx * PLAYER.airAccel * dt;
+        state.vel.z += mz * PLAYER.airAccel * dt;
+      }
+    }
+
+    // --- 중력 + integrate ---
+    state.vel.y -= PLAYER.gravity * dt;
+    if (state.vel.y < -60) state.vel.y = -60;
+    state.pos.addScaledVector(state.vel, dt);
+
+    // --- 거미줄 제약 ---
+    web.applySwing(dt);
+
+    // --- 충돌 ---
+    state.onGround = resolveCollisions();
+  }
+
+  // --- 카메라 (마우스 시점) ---
+  state.yaw -= input.mouse.dx * 0.0022;
+  state.pitch = clamp(state.pitch - input.mouse.dy * 0.0022, -1.25, 1.35);
+
+  _h.copy(state.pos);
+  _h.y += 1.7; // 머리 높이
+  _l.set(
+    Math.sin(state.yaw) * Math.cos(state.pitch),
+    Math.sin(state.pitch),
+    Math.cos(state.yaw) * Math.cos(state.pitch)
+  );
+
+  // 3인칭 boom: 빌딩에 막히면 당겨옴
+  let boomDist = 9;
+  _bn.copy(_l).negate();
+  _boom.set(_h, _bn);
+  _boom.far = 9.5;
+  const boomHits = _boom.intersectObjects(city.swingTargets, false);
+  if (boomHits.length) boomDist = Math.max(1.4, boomHits[0].distance - 0.4);
+  camera.position.copy(_h).addScaledVector(_l, -boomDist);
+  if (camera.position.y < 0.5) camera.position.y = 0.5;
+  camera.lookAt(_h.x + _l.x * 8, _h.y + _l.y * 8, _h.z + _l.z * 8);
+
+  // 속도에 따른 FOV 킥 (스피드감)
+  const sp = state.vel.length();
+  camera.fov += (70 + Math.min(20, sp * 0.32) - camera.fov) * Math.min(1, dt * 4);
+  camera.updateProjectionMatrix();
+
+  // --- 캐릭터 / 거미줄 mesh ---
+  _aim.copy(_h).addScaledVector(_l, 10);
+  updateCharacterVisual(playerMesh, state, _aim, dt, time);
+  web.updateVisuals(dt);
+
+  // --- 태양 그림자가 플레이어를 따라다님 ---
+  sun.position.copy(state.pos).add(SUN_OFFSET);
+  sun.target.position.copy(state.pos);
+
+  // --- HUD ---
+  speedEl.innerHTML = `${Math.round(sp * 3.6)} <small>km/h</small>`;
+  crosshairEl.classList.toggle('anchored', state.attached);
+
+  input.endFrame();
+  renderer.render(scene, camera);
+});
+
+// ---------- 리사이즈 ----------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
