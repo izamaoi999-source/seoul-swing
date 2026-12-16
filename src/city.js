@@ -221,11 +221,13 @@ export function createCity(scene, seoul) {
       const u0 = cum[i] / tileU, u1 = cum[i + 1] / tileU;
 
       const P = tier.pos, N = tier.nor, U = tier.uv;
-      // tri1: b0, b1, t1 / tri2: b0, t1, t0
-      P.push(x0, 0, z0, x1, 0, z1, x1, h, z1);
-      P.push(x0, 0, z0, x1, h, z1, x0, h, z0);
+      // 감싸기 방향이 외측 법선(nx,0,nz)과 일치해야 바깥 면이 바르게 조명됨
+      // (안쪽을 향하면 DoubleSide에서 법선이 뒤집혀 검은 면으로 보임)
+      // tri1: b0, t1, b1 / tri2: b0, t0, t1
+      P.push(x0, 0, z0, x1, h, z1, x1, 0, z1);
+      P.push(x0, 0, z0, x0, h, z0, x1, h, z1);
       for (let k = 0; k < 6; k++) N.push(nx, 0, nz);
-      U.push(u0, 0, u1, 0, u1, vTop, u0, 0, u0, vTop);
+      U.push(u0, 0, u1, vTop, u1, 0, u0, 0, u0, vTop, u1, vTop);
     }
 
     // 지붕 (earcut 삼각화 — 센트로그램 팬은 오목 폴리곤에서 밖으로 삐져나감)
