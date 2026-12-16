@@ -7,12 +7,12 @@ import * as THREE from 'three';
 export const PLAYER = {
   radius: 0.9,        // 충돌 구 반지름
   centerOffset: 1.1,  // 발바닥 기준 충돌 구 중심 높이
-  runSpeed: 9,        // 달리기 속도 (m/s)
-  runAccel: 40,
-  airAccel: 11,       // 공중 제어 가속도
-  jumpSpeed: 8.5,
+  runSpeed: 14,       // 달리기 속도 (m/s)
+  runAccel: 60,
+  airAccel: 16,       // 공중 제어 가속도
+  jumpSpeed: 11,
   gravity: 15,
-  maxSwingSpeed: 42,  // 스윙 최대 수평 속도
+  maxSwingSpeed: 60,  // 스윙 최대 수평 속도
 };
 
 /**

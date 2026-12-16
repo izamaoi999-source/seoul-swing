@@ -113,5 +113,5 @@ tools/
 
 - Traffic/사람 등 NPC
 - 스윙 콤보, 시간 기록 미션
-- 야간/낮 시간대 토글
+- 야간 모드 토글 (현재 낮 시간대)
 - Buildings 레벨별 질감 variety 추가

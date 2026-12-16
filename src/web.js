@@ -8,7 +8,7 @@ import { PLAYER } from './player.js';
 //  - 줄이 느슨할 때 처지는(sag) 커브 렌더링
 // ============================================
 
-const MAX_WEB = 150; // 거미줄 최대 사거리
+const MAX_WEB = 280; // 거미줄 최대 사거리
 const UP = new THREE.Vector3(0, 1, 0);
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -136,8 +136,8 @@ export class WebController {
       // 자동 펌핑: 스윙 방향으로 은은한 가감속 (발버디는 느낌)
       const hs = Math.hypot(s.vel.x, s.vel.z);
       if (hs > 1 && hs < PLAYER.maxSwingSpeed) {
-        s.vel.x += (s.vel.x / hs) * 4.5 * dt;
-        s.vel.z += (s.vel.z / hs) * 4.5 * dt;
+        s.vel.x += (s.vel.x / hs) * 6.5 * dt;
+        s.vel.z += (s.vel.z / hs) * 6.5 * dt;
       }
     }
   }

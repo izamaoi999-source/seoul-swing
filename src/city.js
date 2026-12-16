@@ -70,7 +70,7 @@ function makeFacadeVariant(baseColor, cols, rows, litProb) {
       map,
       emissiveMap,
       emissive: 0xffffff,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.22,
       side: THREE.DoubleSide,
     }),
     tileU: cols * 3,
@@ -84,11 +84,11 @@ function makeGroundTexture(size) {
   const c = document.createElement('canvas');
   c.width = S; c.height = S;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#26262e';
+  ctx.fillStyle = '#585c66'; // 낮 아스팔트/콘크리트 톤
   ctx.fillRect(0, 0, S, S);
   // 잡티 (블록 톤 변화)
   for (let i = 0; i < 2600; i++) {
-    const g = 30 + Math.random() * 26;
+    const g = 74 + Math.random() * 40;
     ctx.fillStyle = `rgb(${g},${g},${g + 6})`;
     const w = 8 + Math.random() * 42;
     ctx.fillRect(Math.random() * S, Math.random() * S, w, w * (0.5 + Math.random()));
@@ -147,11 +147,11 @@ export function createCity(scene, seoul) {
   const colliders = [];    // {min: Vector3, max: Vector3}
   const swingTargets = []; // 거미줄 레이캐스트 대상 메시들
 
-  // ---------- 파사드 3종 (저층/중층/고층) ----------
+  // ---------- 파사드 3종 (저층/중층/고층) — 낮: 불켜진 창문 최소화 ----------
   const facades = [
-    makeFacadeVariant('#59616f', 7, 7, 0.3),
-    makeFacadeVariant('#475061', 6, 13, 0.38),
-    makeFacadeVariant('#323b4f', 5, 18, 0.46),
+    makeFacadeVariant('#59616f', 7, 7, 0.1),
+    makeFacadeVariant('#475061', 6, 13, 0.12),
+    makeFacadeVariant('#323b4f', 5, 18, 0.16),
   ];
   const roofMat = new THREE.MeshLambertMaterial({ color: 0x262a33, side: THREE.DoubleSide });
 
@@ -296,7 +296,7 @@ export function createCity(scene, seoul) {
 
   // ---------- 한강 (outer 링 + island hole) ----------
   const waterMat = new THREE.MeshLambertMaterial({
-    color: 0x14304e, emissive: 0x081c30, side: THREE.DoubleSide,
+    color: 0x2e6da0, emissive: 0x0a2438, side: THREE.DoubleSide,
   });
   let riverCX = 0, riverCZ = 0, riverN = 0;
   for (const rp of seoul.river) {
@@ -388,31 +388,58 @@ export function createCity(scene, seoul) {
   colliders.push(makeAABB(TX - 5, TB, TZ - 5, TX + 5, TB + 55, TZ + 5));
   colliders.push(makeAABB(TX - 10, TB + 55, TZ - 10, TX + 10, TB + 61, TZ + 10));
 
-  // ---------- 스폰 지점 (열린 광장 후보 탐색) ----------
-  const candidates = [
-    [37.5660, 126.9783], // 시청 광장
-    [37.5585, 126.9800], // Namdaemun 골목
-    [37.5445, 126.9885], // 명동 입구
-    [37.5350, 126.9950], // 회현/남산 자락
-  ];
+  // ---------- 스폰 지점: 고층 건물 옥상 ----------
+  // 중심가 3km 내 가장 높은 건물 (뷰 + 스윙 타겟 밀도 고려), 없으면 열린 광장
   let spawn = new THREE.Vector3(0, 0, 0);
   let spawnOk = false;
-  for (const [lat, lon] of candidates) {
-    const [x, z] = proj(lat, lon);
-    let open = true;
-    for (const b of colliders) {
-      if (x > b.min.x - 8 && x < b.max.x + 8 && z > b.min.z - 8 && z < b.max.z + 8) {
-        open = false;
+  let best = null, bestScore = -Infinity;
+  for (const b of seoul.buildings) {
+    const flat = b.p;
+    const n = flat.length / 2;
+    if (n < 3 || b.h < 60) continue;
+    let cx = 0, cz = 0;
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let i = 0; i < n; i++) {
+      const x = flat[i * 2], z = flat[i * 2 + 1];
+      cx += x; cz += z;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    cx /= n; cz /= n;
+    // 슬림 건물 제외 (옥상이 너무 좁음)
+    if (maxX - minX < 12 || maxZ - minZ < 12) continue;
+    const distC = Math.hypot(cx, cz);
+    if (distC > 3000) continue;
+    const score = b.h - distC * 0.02;
+    if (score > bestScore) { bestScore = score; best = [cx, b.h, cz]; }
+  }
+  if (best) {
+    spawn.set(best[0], best[1], best[2]); // 옥상에 그대로 낙하
+    spawnOk = true;
+  }
+  if (!spawnOk) {
+    const candidates = [
+      [37.5660, 126.9783], // 시청 광장
+      [37.5585, 126.9800], // Namdaemun 골목
+      [37.5445, 126.9885], // 명동 입구
+      [37.5350, 126.9950], // 회현/남산 자락
+    ];
+    for (const [lat, lon] of candidates) {
+      const [x, z] = proj(lat, lon);
+      let open = true;
+      for (const b of colliders) {
+        if (x > b.min.x - 8 && x < b.max.x + 8 && z > b.min.z - 8 && z < b.max.z + 8) {
+          open = false;
+          break;
+        }
+      }
+      if (open) {
+        spawn.set(x, 0, z);
+        spawnOk = true;
         break;
       }
     }
-    if (open) {
-      spawn.set(x, 0, z);
-      spawnOk = true;
-      break;
-    }
   }
-  if (!spawnOk) spawn.set(0, 0, 0);
 
   // 처음엔 N서울타워를 바라봄
   const spawnYaw = Math.atan2(TX - spawn.x, TZ - spawn.z);

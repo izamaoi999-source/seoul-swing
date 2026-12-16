@@ -20,12 +20,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
 
 // ---------- 씬 / 카메라 ----------
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x63486a, 240, 1400);
+scene.fog = new THREE.Fog(0xc4dcf0, 300, 2400); // 낮안개: 밝은 하늘 톤, 시야 길게
 
 const camera = new THREE.PerspectiveCamera(
   70,
@@ -34,17 +34,17 @@ const camera = new THREE.PerspectiveCamera(
   4500
 );
 
-// ---------- 황혼 하늘 (정점 색 그라디언트돔) ----------
+// ---------- 낮 하늘 (정점 색 그라디언트돔) ----------
 function makeSkyDome() {
   const R = 2200;
   const geo = new THREE.SphereGeometry(R, 32, 24);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
 
-  const top = new THREE.Color(0x101030);   // 꼭대기: 깊은 밤하늘
-  const mid = new THREE.Color(0x5a3a6e);   // 중간: 보라
-  const low = new THREE.Color(0xc25a6e);   // 아래: 장밋빛
-  const horizon = new THREE.Color(0xff9a5a); // 지평선: 주황
+  const top = new THREE.Color(0x2b6cd4);    // 꼭대기: 깊은 파랑
+  const mid = new THREE.Color(0x6fa8e8);    // 중간: 밝은 파랑
+  const low = new THREE.Color(0xa8cdf0);    // 아래: 옅은 파랑
+  const horizon = new THREE.Color(0xe9f3fb); // 지평선: 뿌연 흰빛
   const c = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -77,10 +77,10 @@ function makeSkyDome() {
 const skyDome = makeSkyDome();
 scene.add(skyDome);
 
-// ---------- 조명 (해질녘) ----------
-scene.add(new THREE.HemisphereLight(0x9a8ab5, 0x3a3a45, 0.8));
+// ---------- 조명 (낮) ----------
+scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x8f8672, 0.9));
 
-const sun = new THREE.DirectionalLight(0xffa468, 1.8);
+const sun = new THREE.DirectionalLight(0xfff3dc, 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, {
@@ -90,7 +90,7 @@ sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 scene.add(sun.target);
-const SUN_OFFSET = new THREE.Vector3(-520, 300, -170); // 서쪽 낮은 태양
+const SUN_OFFSET = new THREE.Vector3(-420, 720, -260); // 높은 낮 태양
 
 // ---------- 도시 / 플레이어 ----------
 // 지도 데이터는 별도 애셋으로 분리 (번들 크기/캐싱)
