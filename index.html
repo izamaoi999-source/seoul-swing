@@ -2,7 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>서울 웹 스윙 🕷️</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -10,6 +10,9 @@
         width: 100%; height: 100%; overflow: hidden;
         background: #0a0a14;
         font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+        overscroll-behavior: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #app { width: 100%; height: 100%; }
       canvas { display: block; }
@@ -77,6 +80,94 @@
         box-shadow: 0 6px 28px rgba(255, 70, 60, 0.45);
       }
       #overlay.hidden { display: none; }
+      #overlay .hint { display: none; }
+      body.touch #overlay .hint {
+        display: block; margin-top: 16px;
+        font-size: 13px; opacity: 0.6;
+      }
+
+      /* ===== 터치 컨트롤 (모바일에서만 표시) ===== */
+      #touch-ui { display: none; }
+      body.touch #touch-ui { display: block; }
+
+      #look-zone, #joy-zone {
+        position: fixed; z-index: 12; touch-action: none;
+      }
+      #look-zone { inset: 0; }
+      #joy-zone { left: 0; top: 0; bottom: 0; width: 45%; z-index: 13; }
+
+      #joy-base {
+        position: fixed; display: none; z-index: 13; pointer-events: none;
+        width: 118px; height: 118px;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        background: rgba(20, 20, 40, 0.35);
+      }
+      #joy-knob {
+        position: absolute; left: 50%; top: 50%;
+        width: 50px; height: 50px; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(255, 255, 255, 0.45);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      }
+
+      .tbtn {
+        position: fixed; z-index: 14;
+        touch-action: none;
+        user-select: none; -webkit-user-select: none;
+        color: #fff; font-weight: 700;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        background: rgba(24, 22, 48, 0.55);
+        backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center;
+        padding: 0; cursor: pointer;
+        font-family: inherit;
+      }
+      .tbtn:active { background: rgba(255, 110, 90, 0.5); }
+
+      #btn-web {
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(24px, env(safe-area-inset-bottom));
+        width: 92px; height: 92px; border-radius: 50%;
+        font-size: 14px; line-height: 1.25;
+        background: radial-gradient(circle at 35% 30%, rgba(255, 120, 100, 0.75), rgba(190, 40, 40, 0.65));
+      }
+      #btn-jump {
+        right: max(122px, calc(env(safe-area-inset-right) + 122px));
+        bottom: max(40px, calc(env(safe-area-inset-bottom) + 40px));
+        width: 66px; height: 66px; border-radius: 50%; font-size: 13px;
+      }
+      #btn-rope-up {
+        right: max(20px, env(safe-area-inset-right));
+        bottom: max(134px, calc(env(safe-area-inset-bottom) + 134px));
+        width: 56px; height: 46px; border-radius: 12px; font-size: 13px;
+      }
+      #btn-rope-down {
+        right: max(84px, calc(env(safe-area-inset-right) + 84px));
+        bottom: max(134px, calc(env(safe-area-inset-bottom) + 134px));
+        width: 56px; height: 46px; border-radius: 12px; font-size: 13px;
+      }
+      #btn-pause {
+        top: max(12px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        width: 44px; height: 44px; border-radius: 12px; font-size: 16px;
+      }
+      #btn-reset {
+        top: max(12px, env(safe-area-inset-top));
+        right: max(64px, calc(env(safe-area-inset-right) + 64px));
+        width: 44px; height: 44px; border-radius: 12px; font-size: 18px;
+      }
+
+      /* 모바일에서는 설명 패널 축소 */
+      body.touch #info {
+        font-size: 11px; padding: 8px 12px;
+        max-width: 44vw; line-height: 1.6;
+      }
+      body.touch #info h1 { font-size: 13px; }
+      #info-touch { display: none; }
+      body.touch #info-touch { display: block; }
+      body.touch #info-desktop { display: none; }
     </style>
   </head>
   <body>
@@ -84,21 +175,44 @@
 
     <div id="info" class="hud">
       <h1>🕸️ 서울 웹 스윙</h1>
-      <b>마우스</b> : 시점 이동<br />
-      <b>좌클릭 홀드</b> : 거미줄 쏘기 (빌딩을 조준!)<br />
-      <b>WASD</b> : 이동 / 공중 제어<br />
-      <b>Space</b> : 점프 &nbsp;·&nbsp; <b>휠</b> : 줄 길이 조절<br />
-      <b>R</b> : 리셋 &nbsp;·&nbsp; <b>ESC</b> : 일시정지
+      <div id="info-desktop">
+        <b>마우스</b> : 시점 이동<br />
+        <b>좌클릭 홀드</b> : 거미줄 쏘기 (빌딩을 조준!)<br />
+        <b>WASD</b> : 이동 / 공중 제어<br />
+        <b>Space</b> : 점프 &nbsp;·&nbsp; <b>휠</b> : 줄 길이 조절<br />
+        <b>R</b> : 리셋 &nbsp;·&nbsp; <b>ESC</b> : 일시정지
+      </div>
+      <div id="info-touch">
+        <b>오른쪽 드래그</b> : 시점 이동<br />
+        <b>줄 버튼</b> : 홀드 = 거미줄 쏘기<br />
+        <b>왼쪽 터치</b> : 조이스틱 이동<br />
+        <b>줄 +/−</b> : 줄 길이 &nbsp;·&nbsp; <b>⟳</b> : 리셋<br />
+        <b>⏸</b> : 일시정지
+      </div>
     </div>
 
     <div id="speed" class="hud">0 <small>km/h</small></div>
     <div id="crosshair" class="hud"></div>
     <div id="toast" class="hud"></div>
 
+    <!-- 모바일 터치 컨트롤 -->
+    <div id="touch-ui">
+      <div id="look-zone"></div>
+      <div id="joy-zone"></div>
+      <div id="joy-base"><div id="joy-knob"></div></div>
+      <button id="btn-pause" class="tbtn">⏸</button>
+      <button id="btn-reset" class="tbtn">⟳</button>
+      <button id="btn-rope-down" class="tbtn">줄 −</button>
+      <button id="btn-rope-up" class="tbtn">줄 +</button>
+      <button id="btn-jump" class="tbtn">점프</button>
+      <button id="btn-web" class="tbtn">🕸️ 줄</button>
+    </div>
+
     <div id="overlay">
       <h1>서울을 날아다시다 🕷️</h1>
       <p>거미줄로 빌딩사이를 오가며 남산타워, 한강, 롯데월드타워를 구경하세요!</p>
       <div class="btn">클릭해서 시작</div>
+      <p class="hint">📱 세로보다 가로 모드가 더 편해요</p>
     </div>
 
     <script type="module" src="/src/main.js"></script>

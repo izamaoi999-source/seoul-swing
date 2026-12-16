@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Input } from './input.js';
+import { Input, IS_TOUCH } from './input.js';
 import { createCity } from './city.js';
 import { createPlayerMesh, updateCharacterVisual, PLAYER } from './player.js';
 import { WebController } from './web.js';
@@ -16,7 +16,7 @@ const clamp = THREE.MathUtils.clamp;
 const app = document.getElementById('app');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -81,7 +81,7 @@ scene.add(new THREE.HemisphereLight(0x9a8ab5, 0x3a3a45, 0.8));
 
 const sun = new THREE.DirectionalLight(0xffa468, 1.8);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(sun.shadow.camera, {
   left: -350, right: 350, top: 350, bottom: -350, near: 50, far: 1500,
 });
@@ -128,7 +128,13 @@ input.onLockChange = (locked) => {
   overlay.classList.toggle('hidden', locked);
   if (!locked) web.release();
 };
-overlay.addEventListener('click', () => input.requestLock());
+overlay.addEventListener('click', () => {
+  if (input.touchMode) input.startTouch(); // 모바일: 포인터 락 없이 바로 시작
+  else input.requestLock();
+});
+if (input.touchMode) {
+  document.querySelector('#overlay .btn').textContent = '탭해서 시작';
+}
 web.onMiss = () => toast('거미줄이 빌딩을 못 맞혔어요! 조준선을 맞춰보세요');
 
 function resetPlayer() {
@@ -257,14 +263,12 @@ renderer.setAnimationLoop(() => {
     state.attached = !!web.anchor;
     state.anchor = web.anchor;
 
-    // --- 이동 (카메라 기준 방향) ---
+    // --- 이동 (카메라 기준 방향; 키보드 + 터치 조이스틱 통합) ---
     _f.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
     _r.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-    let mx = 0, mz = 0;
-    if (input.isDown('KeyW')) { mx += _f.x; mz += _f.z; }
-    if (input.isDown('KeyS')) { mx -= _f.x; mz -= _f.z; }
-    if (input.isDown('KeyD')) { mx += _r.x; mz += _r.z; }
-    if (input.isDown('KeyA')) { mx -= _r.x; mz -= _r.z; }
+    const mv = input.getMove(); // x: 오른쪽+, y: 앞+
+    let mx = _f.x * mv.y + _r.x * mv.x;
+    let mz = _f.z * mv.y + _r.z * mv.x;
     const ml = Math.hypot(mx, mz);
     if (ml > 0) { mx /= ml; mz /= ml; }
 

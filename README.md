@@ -15,13 +15,21 @@ npm run preview          # 빌드본 로컬 미리보기 → http://localhost:41
 
 ```bash
 npm run build && npm run preview -- --port 4173 --strictPort &
-ssh -R 80:localhost:4173 serveo.net   # 무료 터널, URL이 로그에 표시됨
+npx localtunnel --port 4173   # 무료 터널, URL이 로그에 표시됨
 ```
 
-> 참고: cloudflared 퀵터널은 DNS 미생성 버그로 unusable, bore.pub은 DNS 차단됨.
-> localhost.run은 SSH 키가 필요해 실패 → serveo.net으로 공개 중.
+현재 공개 URL: **https://upset-trams-melt.loca.lt**
+
+> 터널 서비스 경험 기록:
+> - cloudflared 퀵터널 → DNS 레코드 미생성 버그로 unusable
+> - bore.pub / pinggy → 이 네트워크에서 DNS 차단
+> - localhost.run / tunnelmole → SSH 키 필요 (무료 익명 접속 거부)
+> - serveo.net → 작동하지만 **무료 익명 터널은 10분 후 만료**
+> - **localtunnel → 채택** (중개 페이지 없음, 계정 불필요)
 
 ## 조작법
+
+### 데스크톱 (키보드 + 마우스)
 
 | 입력 | 동작 |
 |---|---|
@@ -33,6 +41,18 @@ ssh -R 80:localhost:4173 serveo.net   # 무료 터널, URL이 로그에 표시�
 | 마우스 휠 | 거미줄 길이 조절 (스윙 반경 조절) |
 | R | 스폰 지점 리셋 |
 | ESC | 일시정지 (포인터 해제) |
+
+### 모바일 (터치)
+
+| 입력 | 동작 |
+|---|---|
+| 왼쪽 화면 터치 후 드래그 | 조이스틱 이동 / 공중 제어 |
+| 오른쪽 화면 드래그 | 시점 이동 |
+| 🕸️ 줄 버튼 홀드 | 거미줄 쏘기 (뗐을 때 놓기) |
+| 점프 버튼 | 점프 |
+| 줄 +/− 버튼 | 거미줄 길이 조절 (홀드하면 반복) |
+| ⟳ 버튼 | 리셋 |
+| ⏸ 버튼 | 일시정지 |
 
 ## 스윙 팁
 
