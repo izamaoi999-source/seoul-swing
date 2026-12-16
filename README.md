@@ -72,22 +72,46 @@ cd /tmp/ghpages && git init -b gh-pages -q && git add -A \
 
 ```
 src/
-├── main.js    # 메인 루프: 씬/카메라/충돌해결/HUD
-├── city.js    # 절차적 도시 생성 (빌딩, 남산타워, 한강, 다리)
-├── player.js  # 캐릭터 메시 + 물리 상수
-├── web.js     # 거미줄 스윙 (레이캐스트 + 진자 제약)
-└── input.js   # 키보드/마우스/포인터 락
+├── main.js       # 메인 루프: 씬/카메라/충돌해결/HUD
+├── city.js       # OSM 도시 생성 (빌딩 청크 메시, 한강, 다리, 남산타워)
+├── player.js     # 캐릭터 메시 + 물리 상수
+├── web.js        # 거미줄 스윙 (레이캐스트 + 진자 제약)
+└── input.js      # 키보드/마우스/포인터 락
+public/data/
+└── seoul.json    # OSM 건물/한강/다리 데이터 (fetch-osm*.mjs로 생성)
+tools/
+├── fetch-osm.mjs     # Overpass 미러 → seoul.json
+├── fetch-osm-pbf.mjs # Geofabrik PBF → seoul.json (대체 경로)
+├── slim-seoul.mjs    # seoul.json 슬림화
+└── smoke-city.mjs    # city.js Node 스모크 테스트 (브라우저 없이)
 ```
 
 ## 기술 스택
 
 - **Three.js 0.187** — 3D 렌더링 (Lambert 머티리얼, 그림자, 포그, 스프라이트)
 - **Vite 8** — 개발 서버 / 빌드
-- 순한 절차적 생성: 시드 기반 빌딩 배치, 캔버스로 만든 파사드/도로/하늘 질감 (외부 에셋 없음)
+- 캔버스로 만든 파사드/하늘 질감 (외부 에셋 없음)
+
+## 서울 지도 데이터 (OpenStreetMap)
+
+건물/한강/다리의 실제 지오메트리는 OpenStreetMap에서 내려받은 정적 데이터다.
+
+- 가져오기 (두 경로 중 하나):
+  - `node tools/fetch-osm.mjs` — Overpass 미러에서 타일 단위 다운로드
+  - `node tools/fetch-osm-pbf.mjs [pbf]` — Geofabrik 한국 PBF
+    (https://download.geofabrik.de/asia/south-korea/south-korea-latest.osm.pbf,
+    ~294MB)를 3패스 스트리밍 파싱 (한강은 multipolygon relation → way 체이닝으로 링 조립)
+  - `node tools/slim-seoul.mjs` — 산출물 슬림화 (작은 건물 희소화,
+    높이 없는 건물 8~32m 다양화, 좌표 1m 반올림)
+  - 최종 산출물: `public/data/seoul.json` (런타임에 fetch — 번들 분리, 캐싱 유리)
+- 렌더링: `src/city.js` — 건물 윤곽을 1km 청크로 병합, 파사드 질감을 UV 반복으로 입힘,
+  한강은 polygon/선체 리본, 다리는 리본 메시, 남산타워/시청/강남은 실제 좌표에 배치
+- 카메라 부옴 레이캐스트는 충돌체 AABB 그리드 slab 테스트로 가속 (매 프레임 저비용)
+- 데이터: © OpenStreetMap contributors, ODbL 라이선스 (게임 내 크레딧 표기됨)
 
 ## 다음에 추가하면 좋은 것
 
 - Traffic/사람 등 NPC
 - 스윙 콤보, 시간 기록 미션
 - 야간/낮 시간대 토글
-- 실제 지도 데이터 (OSM) 기반 buildings
+- Buildings 레벨별 질감 variety 추가

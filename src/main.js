@@ -74,7 +74,8 @@ function makeSkyDome() {
     })
   );
 }
-scene.add(makeSkyDome());
+const skyDome = makeSkyDome();
+scene.add(skyDome);
 
 // ---------- 조명 (해질녘) ----------
 scene.add(new THREE.HemisphereLight(0x9a8ab5, 0x3a3a45, 0.8));
@@ -92,13 +93,17 @@ scene.add(sun.target);
 const SUN_OFFSET = new THREE.Vector3(-520, 300, -170); // 서쪽 낮은 태양
 
 // ---------- 도시 / 플레이어 ----------
-const city = createCity(scene);
+// 지도 데이터는 별도 애셋으로 분리 (번들 크기/캐싱)
+const seoulResp = await fetch(new URL('data/seoul.json', document.baseURI));
+if (!seoulResp.ok) throw new Error(`seoul.json 로드 실패: HTTP ${seoulResp.status}`);
+const seoul = await seoulResp.json();
+const city = createCity(scene, seoul);
 const playerMesh = createPlayerMesh(scene);
 
 const state = {
   pos: city.spawn.clone(),
   vel: new THREE.Vector3(),
-  yaw: -Math.PI * 0.75, // 처음엔 남산 방향을 바라봄
+  yaw: city.spawnYaw, // 처음엔 N서울타워 방향을 바라봄
   pitch: -0.08,
   onGround: true,
   attached: false,
@@ -140,7 +145,7 @@ web.onMiss = () => toast('거미줄이 빌딩을 못 맞혔어요! 조준선을 
 function resetPlayer() {
   state.pos.copy(city.spawn);
   state.vel.set(0, 0, 0);
-  state.yaw = -Math.PI * 0.75;
+  state.yaw = city.spawnYaw;
   state.pitch = -0.08;
   web.release();
   toast('리셋 완료!');
@@ -154,7 +159,6 @@ const _h = new THREE.Vector3();
 const _l = new THREE.Vector3();
 const _bn = new THREE.Vector3();
 const _aim = new THREE.Vector3();
-const _boom = new THREE.Raycaster();
 
 /** 가속도 제한 선형 보간 */
 function dampTo(v, target, accel, dt) {
@@ -232,8 +236,8 @@ function resolveCollisions() {
     if (state.vel.y < 0) state.vel.y = 0;
     grounded = true;
   }
-  // 세계 경계
-  const B = 1520;
+  // 세계 경계 (도시 데이터 extent 기반)
+  const B = city.bounds;
   if (state.pos.x > B) { state.pos.x = B; state.vel.x = Math.min(0, state.vel.x); }
   if (state.pos.x < -B) { state.pos.x = -B; state.vel.x = Math.max(0, state.vel.x); }
   if (state.pos.z > B) { state.pos.z = B; state.vel.z = Math.min(0, state.vel.z); }
@@ -317,13 +321,11 @@ renderer.setAnimationLoop(() => {
     Math.cos(state.yaw) * Math.cos(state.pitch)
   );
 
-  // 3인칭 boom: 빌딩에 막히면 당겨옴
+  // 3인칭 boom: 빌딩에 막히면 당겨옴 (AABB 그리드 레이 테스트 — 저비용)
   let boomDist = 9;
   _bn.copy(_l).negate();
-  _boom.set(_h, _bn);
-  _boom.far = 9.5;
-  const boomHits = _boom.intersectObjects(city.swingTargets, false);
-  if (boomHits.length) boomDist = Math.max(1.4, boomHits[0].distance - 0.4);
+  const boomHit = city.rayBox(_h, _bn, 9.5);
+  if (boomHit !== null) boomDist = Math.max(1.4, boomHit - 0.4);
   camera.position.copy(_h).addScaledVector(_l, -boomDist);
   if (camera.position.y < 0.5) camera.position.y = 0.5;
   camera.lookAt(_h.x + _l.x * 8, _h.y + _l.y * 8, _h.z + _l.z * 8);
@@ -337,6 +339,9 @@ renderer.setAnimationLoop(() => {
   _aim.copy(_h).addScaledVector(_l, 10);
   updateCharacterVisual(playerMesh, state, _aim, dt, time);
   web.updateVisuals(dt);
+
+  // --- 하늘돔은 카메라를 따라옴 (세계가 넓어져도 항상 감쌈) ---
+  skyDome.position.copy(camera.position);
 
   // --- 태양 그림자가 플레이어를 따라다님 ---
   sun.position.copy(state.pos).add(SUN_OFFSET);

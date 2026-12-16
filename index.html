@@ -168,6 +168,11 @@
       #info-touch { display: none; }
       body.touch #info-touch { display: block; }
       body.touch #info-desktop { display: none; }
+
+      #credit {
+        position: fixed; right: 8px; bottom: 6px; z-index: 5;
+        font-size: 10px; opacity: 0.45; pointer-events: none;
+      }
     </style>
   </head>
   <body>
@@ -194,6 +199,7 @@
     <div id="speed" class="hud">0 <small>km/h</small></div>
     <div id="crosshair" class="hud"></div>
     <div id="toast" class="hud"></div>
+    <div id="credit" class="hud">지오 데이터 © OpenStreetMap contributors (ODbL)</div>
 
     <!-- 모바일 터치 컨트롤 -->
     <div id="touch-ui">
@@ -210,7 +216,7 @@
 
     <div id="overlay">
       <h1>서울을 날아다시다 🕷️</h1>
-      <p>거미줄로 빌딩사이를 오가며 남산타워, 한강, 롯데월드타워를 구경하세요!</p>
+      <p>실제 서울 지도(OSM) 위에 거미줄을 쏘고 — 남산타워, 한강, 시청, 강남 방면을 스윙하세요!</p>
       <div class="btn">클릭해서 시작</div>
       <p class="hint">📱 세로보다 가로 모드가 더 편해요</p>
     </div>

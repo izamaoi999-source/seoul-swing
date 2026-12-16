@@ -17,6 +17,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "osm-pbf-parser": "^2.3.0",
     "vite": "^8.4.4"
   }
 }
