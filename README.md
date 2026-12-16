@@ -11,21 +11,28 @@ npm run build            # 배포용 빌드 (dist/)
 npm run preview          # 빌드본 로컬 미리보기 → http://localhost:4173
 ```
 
-## 외부 공개 (터널)
+## 외부 공개 (GitHub Pages)
+
+**플레이 URL: https://izamaoi999-source.github.io/seoul-swing/**
+
+- 저장소: https://github.com/izamaoi999-source/seoul-swing (public — 소스도 누구나 봄)
+- `main` 브랜치 = 소스, `gh-pages` 브랜치 = 빌드 산출물(`dist/`)
+- 변경 후 재배포:
 
 ```bash
-npm run build && npm run preview -- --port 4173 --strictPort &
-npx localtunnel --port 4173   # 무료 터널, URL이 로그에 표시됨
+npm run build
+rm -rf /tmp/ghpages && mkdir -p /tmp/ghpages && cp -r dist/. /tmp/ghpages/
+cd /tmp/ghpages && git init -b gh-pages -q && git add -A \
+  && git commit -qm "deploy" \
+  && git push -f https://github.com/izamaoi999-source/seoul-swing.git gh-pages
 ```
 
-현재 공개 URL: **https://upset-trams-melt.loca.lt**
-
-> 터널 서비스 경험 기록:
+> 터널 서비스 경험 기록 (우회 시도 기록):
 > - cloudflared 퀵터널 → DNS 레코드 미생성 버그로 unusable
 > - bore.pub / pinggy → 이 네트워크에서 DNS 차단
 > - localhost.run / tunnelmole → SSH 키 필요 (무료 익명 접속 거부)
 > - serveo.net → 작동하지만 **무료 익명 터널은 10분 후 만료**
-> - **localtunnel → 채택** (중개 페이지 없음, 계정 불필요)
+> - localtunnel → 작동하지만 방문자마다 중개 페이지에서 IP 입력 필요 → Pages로 교체
 
 ## 조작법
 
@@ -82,6 +89,5 @@ src/
 
 - Traffic/사람 등 NPC
 - 스윙 콤보, 시간 기록 미션
-- 모바일 터치 조작
 - 야간/낮 시간대 토글
 - 실제 지도 데이터 (OSM) 기반 buildings
